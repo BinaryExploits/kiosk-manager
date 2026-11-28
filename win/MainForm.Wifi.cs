@@ -47,7 +47,6 @@ public sealed partial class MainForm
         return wrap;
     }
 
-    private const int WifiTipsPage = 6;
     private int _wifiTipsReturnPage;
 
     private void ShowWifiTips()

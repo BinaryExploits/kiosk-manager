@@ -19,7 +19,7 @@ Windows SmartScreen will likely warn that the app is unrecognized, because the e
 
 ## How to use it
 
-The wizard has four steps: **Prepare → Connect → Easy Display Player → Make Easy Display Kiosk**.
+The wizard has five steps: **Prepare → Connect → Name the TV → Easy Display Player → Make Easy Display Kiosk**.
 
 ### 1. Prepare the TV
 
@@ -45,11 +45,17 @@ If the scan finds nothing, shop Wi-Fi often blocks device discovery — type the
 1. The tool tries to find the TV automatically. If it does not, type the IP address:port shown under the pairing code.
 2. Enter the 6-digit pairing code and click **Pair**, then **Connect**. The connect port at the top of the Wireless debugging screen is different from the pairing port.
 
-### 3. Easy Display Player
+### 3. Name the TV
+
+After this PC is connected, the wizard suggests a name in the form **EasyDisplay-Category-01**, for example `EasyDisplay-Entrance-01`. Pick a category from the list (Entrance, Counter, Window, Menu, Promo) or type your own — only letters, numbers and hyphens, no spaces, up to about 20 characters. The number is two digits and goes up automatically for each TV in the same category, including the next time you run the wizard on this PC. You can change the number before it is applied. A preview of the full name is shown on the page.
+
+Click **Set this name**, or **Next**, to write the name on the TV over ADB (`device_name`, and the Bluetooth name where the TV allows it). If a particular TV rejects the name, the wizard continues and notes this on the **All done!** screen. The kiosk itself is not affected.
+
+### 4. Easy Display Player
 
 The tool checks whether Easy Display Player is installed. If it is missing, the Play Store page opens on the TV — press **Install** with the remote, and the tool continues by itself. Easy Display Player is the only app this tool can set as the kiosk.
 
-### 4. Make Easy Display Kiosk
+### 5. Make Easy Display Kiosk
 
 Click **Make Easy Display Kiosk**. The TV will then open Easy Display Player at start-up and whenever Home is pressed. If the TV asks which home app to use, choose **Easy Display Kiosk Manager** and **Always**. When it finishes, an **All done!** screen shows the TV’s name, IP and Android version, and reminds you how to open the Kiosk menu.
 
@@ -61,7 +67,7 @@ For a complex shop password or a travel-router setup, see [Wi-Fi setup tips](#wi
 
 ### Set up several TVs at once
 
-On the Connect step, after **Find my TV**, tick the TVs you want and click **Set up selected TVs**. Kiosk Manager makes each selected TV an Easy Display Player kiosk, one after another. If a TV shows **Allow USB debugging?**, tick **Always allow from this computer** and press OK — that row will say **Waiting for Allow** until you do. Each row shows **Waiting**, **Installing**, **Done**, or **Failed** with a reason. A failure does not stop the others. **Retry failed** runs the same steps again only on the TVs that failed.
+On the Connect step, after **Find my TV**, tick the TVs you want and click **Set up selected TVs**. Kiosk Manager makes each selected TV an Easy Display Player kiosk, one after another, and names them **EasyDisplay-Category-01**, **02**, and so on (you choose the category and the first number; the same rules as **Name the TV**). If a TV shows **Allow USB debugging?**, tick **Always allow from this computer** and press OK — that row will say **Waiting for Allow** until you do. Each row shows **Waiting**, **Installing**, **Done**, or **Failed** with a reason. A failure does not stop the others. **Retry failed** runs the same steps again only on the TVs that failed, and keeps the name already assigned to that TV.
 
 You can also tick **Save shop Wi-Fi on all selected TVs** (same network name and password for all; you will be shown those details to check first) and **Turn off debugging on all selected TVs**. Shop Wi-Fi is saved without removing the setup network. Debugging is never turned off unless you choose that option. The ordinary one-TV path (select a single row, then the wizard steps) is unchanged.
 

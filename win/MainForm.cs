@@ -31,8 +31,14 @@ public sealed partial class MainForm : Form
     private string _target = KioskOps.DefaultTarget;
     private string _targetLabel = KioskOps.DefaultTargetName;
     private bool _targetReady;
-    private const int DonePage = 4;
-    // ResetPage is declared in MainForm.Reset.cs
+    private const int PreparePage = 0;
+    private const int ConnectPage = 1;
+    private const int NamePage = 2;
+    private const int AppPage = 3;
+    private const int KioskPage = 4;
+    private const int DonePage = 5;
+    private const int ResetPage = 6;
+    private const int WifiTipsPage = 7;
 
     // page 2: pair
     private readonly ListBox _found = new() { Width = 560, Height = 90, IntegralHeight = false };
@@ -75,10 +81,10 @@ public sealed partial class MainForm : Form
     private readonly Button _turnOffDebug = Ui.Secondary("Turn off debugging");
     private readonly Label _doneDebugNote = Ui.Text("", 640, Ui.Muted);
     private readonly Label _doneMenuNote = Ui.Text("", 640, Ui.Muted);
-    // page 4: app
+    // page 3: app (after Name the TV)
     private readonly Label _appStatus = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI Semibold", 13f), Margin = new Padding(0, 8, 0, 8) };
     private readonly Label _appHint = Ui.Text("", 640, Ui.Muted);
-    // page 5: kiosk
+    // page 4: kiosk
     private readonly Label _targetInfo = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 11f), Margin = new Padding(0, 4, 0, 8) };
     private readonly CheckedListBox _homes = new() { Width = 640, Height = 90, CheckOnClick = true, IntegralHeight = false };
     private readonly ListView _steps = new() { View = View.Details, Width = 640, Height = 190, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable };
@@ -88,7 +94,7 @@ public sealed partial class MainForm : Form
     private readonly Label _doneSubtitle = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI Semibold", 14f), ForeColor = Color.FromArgb(33, 33, 33), Margin = new Padding(0, 4, 0, 12), Text = "This TV now opens Easy Display Player only" };
     private readonly Label _doneDevice = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI", 11f), ForeColor = Color.FromArgb(33, 33, 33), Margin = new Padding(0, 4, 0, 16) };
 
-    private static readonly string[] NavTitles = { "1  Prepare the TV", "2  Connect", "3  Easy Display Player", "4  Make Easy Display Kiosk" };
+    private static readonly string[] NavTitles = { "1  Prepare the TV", "2  Connect", "3  Name the TV", "4  Easy Display Player", "5  Make Easy Display Kiosk" };
 
     public MainForm()
     {
@@ -134,7 +140,20 @@ public sealed partial class MainForm : Form
         {
             int idx = i;
             var l = new Label { Text = NavTitles[i], Width = 210, Height = 42, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(18, 0, 0, 0), Margin = new Padding(0), Cursor = Cursors.Hand, Font = new Font("Segoe UI", 10.5f) };
-            l.Click += (_, _) => { if (!_busy && _page != DonePage && CanEnter(idx)) ShowPage(idx); };
+            l.Click += async (_, _) =>
+            {
+                if (_busy || _page == DonePage) return;
+                if (_page == NamePage && idx != NamePage)
+                {
+                    if (idx > NamePage && DeviceName.HasValidCategory(_nameCategory.Text))
+                        await ApplyDeviceNameFromPageAsync(advance: false);
+                    else if (idx > NamePage && !DeviceName.HasValidCategory(_nameCategory.Text))
+                    {
+                        // Skipping the name is allowed; Make kiosk can still name the TV later if a category is set.
+                    }
+                }
+                if (CanEnter(idx)) ShowPage(idx);
+            };
             _navItems.Add(l);
             nav.Controls.Add(l);
         }
@@ -152,7 +171,16 @@ public sealed partial class MainForm : Form
         footer.Controls.Add(_next);
         footer.Controls.Add(_back);
         _back.Click += (_, _) => { if (_page > 0) ShowPage(_page - 1); };
-        _next.Click += (_, _) => { if (_page < _pages.Count - 1 && CanEnter(_page + 1)) ShowPage(_page + 1); };
+        _next.Click += async (_, _) =>
+        {
+            if (_busy) return;
+            if (_page == NamePage)
+            {
+                await ApplyDeviceNameFromPageAsync(advance: true);
+                return;
+            }
+            if (_page < _pages.Count - 1 && CanEnter(_page + 1)) ShowPage(_page + 1);
+        };
 
         var main = new Panel { Dock = DockStyle.Fill };
         main.Controls.Add(_content);
@@ -170,6 +198,7 @@ public sealed partial class MainForm : Form
     {
         _pages.Add(PagePrepare());
         _pages.Add(PageConnect());
+        _pages.Add(PageName());
         _pages.Add(PageApp());
         _pages.Add(PageKiosk());
         _pages.Add(PageDone());
@@ -359,6 +388,7 @@ public sealed partial class MainForm : Form
         p.Controls.Add(_doneTitle);
         p.Controls.Add(_doneSubtitle);
         p.Controls.Add(_doneDevice);
+        p.Controls.Add(_doneNameNote);
         _doneMenuNote.Text = "Hidden Kiosk menu: hold OK for 3 seconds, or press Up Up Down Down Left Right Left Right (also works while Easy Display Player is open), or press Home twice quickly. From there you can restart Easy Display Player, open App settings / Clear data, open TV Settings, or see all apps.";
         p.Controls.Add(_doneMenuNote);
         p.Controls.Add(_doneDebugNote);
@@ -377,9 +407,9 @@ public sealed partial class MainForm : Form
     // ───────────────────────────── navigation ─────────────────────────────
     private bool CanEnter(int idx)
     {
-        if (idx == ResetPage || idx == WifiTipsPage || idx <= 1) return true;
+        if (idx == ResetPage || idx == WifiTipsPage || idx <= ConnectPage) return true;
         if (_serial == null) { Status("Connect to the TV first."); return false; }
-        if (idx == 3 && !_targetReady) { Status("The kiosk app is not installed on the TV yet."); return false; }
+        if (idx == KioskPage && !_targetReady) { Status("The kiosk app is not installed on the TV yet."); return false; }
         return true;
     }
 
@@ -393,7 +423,7 @@ public sealed partial class MainForm : Form
         bool onDone = idx == DonePage;
         bool onExtra = idx == ResetPage || idx == WifiTipsPage;
         _back.Visible = idx > 0 && !onDone && !onExtra;
-        _next.Visible = idx < 3 && !onExtra; // hide on Make Easy Display Kiosk, done, and extra pages
+        _next.Visible = idx < KioskPage && !onExtra; // hide on Make Easy Display Kiosk, done, and extra pages
         if (_footer != null) _footer.Visible = !onDone && !onExtra;
         if (!onDone && !onExtra) StartPageWork(idx);
     }
@@ -420,18 +450,21 @@ public sealed partial class MainForm : Form
         var token = _pageCts.Token;
         switch (idx)
         {
-            case 1:
+            case ConnectPage:
                 ApplyConnectModeFromPrepare();
                 _ = RefreshDevicesAsync();
                 if (_modePair.Checked)
                     _ = ScanAsync(forPairing: true, token, quietIfNone: true);
                 break;
-            case 2: _ = CheckTargetAsync(autoAdvance: true, token); break;
-            case 3: _ = PrepareKioskPageAsync(); break;
+            case NamePage:
+                PrepareNamePage();
+                break;
+            case AppPage: _ = CheckTargetAsync(autoAdvance: true, token); break;
+            case KioskPage: _ = PrepareKioskPageAsync(); break;
         }
     }
 
-    private bool CanEnterQuiet(int idx) => idx <= 1 || (_serial != null && (idx == 2 || _targetReady));
+    private bool CanEnterQuiet(int idx) => idx <= ConnectPage || (_serial != null && (idx <= AppPage || _targetReady));
 
     private void SetBusy(bool busy, string text = null)
     {
@@ -709,7 +742,7 @@ public sealed partial class MainForm : Form
                 return;
             }
             SetBusy(false);
-            ShowPage(2);
+            ShowPage(NamePage);
         }
         finally { if (_busy) SetBusy(false); }
     }
@@ -742,10 +775,10 @@ public sealed partial class MainForm : Form
                 Log($"{_target} is installed {ver}.");
                 Status("Ready to make the kiosk.");
                 RefreshNav();
-                if (autoAdvance && _page == 2)
+                if (autoAdvance && _page == AppPage)
                 {
                     await Task.Delay(1200);
-                    if (_page == 2) ShowPage(3);
+                    if (_page == AppPage) ShowPage(KioskPage);
                 }
                 return;
             }
@@ -852,13 +885,15 @@ public sealed partial class MainForm : Form
 
         ResetSteps($"Check {_targetLabel} is installed", "Install the kiosk launcher", $"Set {_targetLabel} as the kiosk app",
             "Turn on the kiosk menu shortcut",
-            "Check the kiosk works as a home screen", "Turn off the other home screens", "Make the kiosk the default home", "Go to the home screen");
+            "Check the kiosk works as a home screen", "Turn off the other home screens", "Make the kiosk the default home", "Go to the home screen",
+            "Set the TV name");
         _kioskResult.Text = "";
         SetBusy(true);
         try
         {
             Log("=== Make Easy Display Kiosk ===");
             var result = await RunMakeKioskCoreAsync(_serial, _deviceId, _target, _targetLabel, toDisable,
+                CurrentPreviewName(),
                 (i, st, note) => SetStep(i, st, note), _pageCts.Token);
             if (result.Ok)
             {
@@ -866,6 +901,14 @@ public sealed partial class MainForm : Form
                 _kioskResult.Text = result.Message;
                 Status("Kiosk ready.");
                 Log("=== Kiosk ready ===");
+                if (!string.IsNullOrWhiteSpace(result.DeviceName))
+                {
+                    _appliedDeviceName = result.DeviceName;
+                    _appliedNameSerial = _serial;
+                    _deviceName = result.DeviceName;
+                }
+                if (!string.IsNullOrWhiteSpace(result.DeviceNameNote))
+                    _deviceNameNote = result.DeviceNameNote;
                 if (result.ShowDone)
                 {
                     SetBusy(false);
@@ -941,11 +984,30 @@ public sealed partial class MainForm : Form
         _doneSubtitle.Text = restored
             ? "Restored: the original home screen is back"
             : $"This TV now opens {_targetLabel} only";
-        var name = string.IsNullOrWhiteSpace(_deviceModel) ? "TV" : _deviceModel;
-        var parts = new List<string> { name };
+        var parts = new List<string>();
+        if (!restored && !string.IsNullOrWhiteSpace(_appliedDeviceName)) parts.Add(_appliedDeviceName);
+        else if (!string.IsNullOrWhiteSpace(_deviceName)) parts.Add(_deviceName);
+        parts.Add(string.IsNullOrWhiteSpace(_deviceModel) ? "TV" : _deviceModel);
         if (!string.IsNullOrWhiteSpace(_serial)) parts.Add(_serial);
         if (!string.IsNullOrWhiteSpace(_deviceAndroid)) parts.Add("Android " + _deviceAndroid);
         _doneDevice.Text = string.Join("  ·  ", parts);
+        if (!restored && !string.IsNullOrWhiteSpace(_appliedDeviceName))
+        {
+            _doneNameNote.ForeColor = string.IsNullOrWhiteSpace(_deviceNameNote) ? Ui.Good : Ui.Warn;
+            _doneNameNote.Text = string.IsNullOrWhiteSpace(_deviceNameNote)
+                ? "This TV is named " + _appliedDeviceName + "."
+                : "This TV is named " + _appliedDeviceName + ". " + _deviceNameNote;
+        }
+        else if (!restored && !string.IsNullOrWhiteSpace(_deviceNameNote))
+        {
+            _doneNameNote.ForeColor = Ui.Warn;
+            _doneNameNote.Text = _deviceNameNote + " You can rename it later from Settings › Device Preferences › About › Device name, or come back to Name the TV.";
+        }
+        else
+        {
+            _doneNameNote.ForeColor = Ui.Muted;
+            _doneNameNote.Text = "";
+        }
         _turnOffDebug.Enabled = _serial != null;
         _doneDebugNote.ForeColor = Ui.Muted;
         _doneDebugNote.Text = "When you have finished with this TV, you can press Turn off debugging so this PC can no longer reach it. If you are going to save the shop Wi-Fi on this TV, do that first — this PC cannot do that after debugging is off.";
@@ -978,6 +1040,7 @@ public sealed partial class MainForm : Form
         _targetLabel = KioskOps.DefaultTargetName;
         _targetReady = false;
         _connectModePicked = false;
+        ResetNameUiForAnotherTv();
         _lblDevice.Text = "No TV connected";
         _found.Items.Clear();
         _pairAddr.Text = "";

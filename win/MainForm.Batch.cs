@@ -41,7 +41,7 @@ public sealed partial class MainForm
             Margin = new Padding(0, 4, 0, 4)
         });
         _batchPanel.Controls.Add(Ui.Text(
-            "Tick the TVs you want, then click Set up selected TVs. Each one is made a kiosk for Easy Display Player, one after another. If a TV asks you to allow USB debugging, tick Always allow and press OK — that row will say Waiting for Allow. A failure does not stop the others. The ordinary one-TV path is unchanged: click a row to connect just that TV.",
+            "Tick the TVs you want, then click Set up selected TVs. Each one is made a kiosk for Easy Display Player, one after another, and named EasyDisplay-Category-01, 02, and so on. If a TV asks you to allow USB debugging, tick Always allow and press OK — that row will say Waiting for Allow. A failure does not stop the others. The ordinary one-TV path is unchanged: click a row to connect just that TV.",
             640, Ui.Muted));
 
         _batchWifi.CheckedChanged += (_, _) => _batchWifiFields.Visible = _batchWifi.Checked;
@@ -59,6 +59,9 @@ public sealed partial class MainForm
         _batchWifiFields.Controls.Add(Ui.Row(new Label { Text = "Security", AutoSize = true }, _batchSecurity));
         _batchWifiFields.Controls.Add(Ui.Row(new Label { Text = "Password", AutoSize = true }, _batchPassword, _batchShowPass));
 
+        InitBatchNameControls();
+        _batchPanel.Controls.Add(_batchName);
+        _batchPanel.Controls.Add(_batchNameFields);
         _batchPanel.Controls.Add(_batchWifi);
         _batchPanel.Controls.Add(_batchWifiFields);
         _batchPanel.Controls.Add(_batchDebugOff);
@@ -76,6 +79,7 @@ public sealed partial class MainForm
     private void ShowBatchPanelIfNeeded()
     {
         if (_batchPanel != null) _batchPanel.Visible = _tvHits.Count > 0;
+        RefreshBatchNamePreview();
     }
 
     private void SetHitBatchStatus(TvHit hit, string status, Color? color = null, string reason = null)
@@ -119,9 +123,35 @@ public sealed partial class MainForm
             }
         }
 
+        bool doName = _batchName.Checked;
+        string nameCategory = "";
+        int nameStart = 1;
+        if (doName)
+        {
+            nameCategory = DeviceName.SanitizeCategory(_batchCategory.Text);
+            if (nameCategory.Length == 0)
+            {
+                _batchSummary.ForeColor = Ui.Warn;
+                _batchSummary.Text = "Choose or type a category for the TV names, or untick Name each TV.";
+                return;
+            }
+            nameStart = (int)_batchNumber.Value;
+        }
+
         var confirm = "Set up " + selected.Count + " selected TV" + (selected.Count == 1 ? "" : "s") + " as Easy Display Player kiosks?\r\n\r\n"
             + "Each TV will open Easy Display Player at start-up and when Home is pressed. A failure does not stop the others. You can retry failed TVs.\r\n\r\n"
             + "If a TV shows Allow USB debugging?, tick Always allow from this computer and press OK.";
+        if (doName)
+        {
+            var preview = new List<string>();
+            for (int i = 0; i < selected.Count; i++)
+            {
+                int n = nameStart + i;
+                if (n > DeviceName.MaxNumber) n = DeviceName.MaxNumber;
+                preview.Add(DeviceName.Format(nameCategory, n));
+            }
+            confirm += "\r\n\r\nEach TV will be named:\r\n  " + string.Join("\r\n  ", preview);
+        }
         if (doWifi)
         {
             confirm += "\r\n\r\nCheck these shop Wi-Fi details (they will be saved on each TV; the setup network stays saved):\r\n"
@@ -133,6 +163,35 @@ public sealed partial class MainForm
             confirm += "\r\n\r\nDebugging will be turned off on each TV after it is set up (and after shop Wi-Fi is saved, if you chose that). This PC will then lose that TV.";
         if (MessageBox.Show(this, confirm, "Set up selected TVs", MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
+
+        if (doName)
+        {
+            int n = nameStart;
+            foreach (var hit in selected)
+            {
+                if (!string.IsNullOrWhiteSpace(hit.AssignedName)
+                    && DeviceName.TryParseNumber(hit.AssignedName, out var existingCat, out var existingNum)
+                    && string.Equals(existingCat, nameCategory, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (existingNum >= n) n = existingNum + 1;
+                    continue;
+                }
+                int num = n > DeviceName.MaxNumber ? DeviceName.MaxNumber : n;
+                hit.AssignedName = DeviceName.Format(nameCategory, num);
+                if (n < DeviceName.MaxNumber) n++;
+            }
+            int maxAssigned = nameStart;
+            foreach (var hit in selected)
+            {
+                if (DeviceName.TryParseNumber(hit.AssignedName, out _, out var num))
+                    maxAssigned = Math.Max(maxAssigned, num);
+            }
+            var store = DeviceNameStore.Load();
+            store.Record(nameCategory, Math.Min(maxAssigned, DeviceName.MaxNumber));
+            store.Save();
+            _batchNumber.Value = store.PeekNext(nameCategory);
+            RefreshBatchNamePreview();
+        }
 
         SetBusy(true, "Setting up " + selected.Count + " TV(s)...");
         _batchRetry.Enabled = false;
@@ -170,7 +229,7 @@ public sealed partial class MainForm
                     var cands = await _ops.CandidatesToDisableAsync(hit.Serial, KioskOps.DefaultTarget);
                     var toDisable = cands.Where(c => c.Recommended).Select(c => c.Package).ToList();
                     var result = await RunMakeKioskCoreAsync(hit.Serial, deviceId, KioskOps.DefaultTarget, KioskOps.DefaultTargetName,
-                        toDisable, null, ct);
+                        toDisable, doName ? hit.AssignedName : null, null, ct);
                     if (!result.Ok && !result.ShowDone)
                     {
                         SetHitBatchStatus(hit, "Failed", Ui.Bad, result.Message);
@@ -197,9 +256,16 @@ public sealed partial class MainForm
                         hit.State = "none";
                     }
 
-                    SetHitBatchStatus(hit, "Done", Ui.Good);
+                    var doneLabel = "Done";
+                    if (doName && !string.IsNullOrWhiteSpace(result.DeviceName))
+                        doneLabel = "Done — " + result.DeviceName;
+                    else if (doName && !string.IsNullOrWhiteSpace(result.DeviceNameNote))
+                        doneLabel = "Done — name not set";
+                    SetHitBatchStatus(hit, doneLabel, Ui.Good, doName ? result.DeviceNameNote : null);
                     hit.LastBatchError = null;
                     hit.KioskInstalled = true;
+                    if (!string.IsNullOrWhiteSpace(result.DeviceName))
+                        hit.DeviceName = result.DeviceName;
                     done++;
                 }
                 catch (Exception ex)

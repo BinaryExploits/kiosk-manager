@@ -6,6 +6,8 @@ internal sealed class KioskRunResult
     public bool Warn;
     public bool ShowDone;
     public string Message = "";
+    public string DeviceName = "";
+    public string DeviceNameNote = "";
 }
 
 public sealed partial class MainForm
@@ -13,7 +15,7 @@ public sealed partial class MainForm
     /// <summary>Runs the Make Easy Display Kiosk steps on one already-connected device. Does not show UI pages.</summary>
     private async Task<KioskRunResult> RunMakeKioskCoreAsync(
         string serial, string deviceId, string target, string targetLabel,
-        IReadOnlyList<string> toDisable, Action<int, StepState, string> onStep, CancellationToken ct)
+        IReadOnlyList<string> toDisable, string friendlyName, Action<int, StepState, string> onStep, CancellationToken ct)
     {
         void Step(int i, StepState s, string note = null)
         {
@@ -95,14 +97,71 @@ public sealed partial class MainForm
         await _adb.ShellAsync(serial, "input keyevent KEYCODE_HOME");
         Step(7, StepState.Done);
 
+        string appliedName = "";
+        string nameNote = "";
+        bool nameWarn = false;
+        Step(8, StepState.Running);
+        if (string.IsNullOrWhiteSpace(friendlyName))
+            Step(8, StepState.Skipped, "not requested");
+        else if (!DeviceName.IsValidFullName(friendlyName))
+            Step(8, StepState.Skipped, "name not valid");
+        else
+        {
+            try
+            {
+                var before = await _ops.GetFriendlyNameAsync(serial);
+                if (string.Equals(before.DeviceName, friendlyName, StringComparison.Ordinal))
+                {
+                    appliedName = friendlyName;
+                    Step(8, StepState.Done, friendlyName);
+                }
+                else
+                {
+                    var named = await _ops.SetFriendlyNameAsync(serial, friendlyName);
+                    if (named.DeviceNameOk)
+                    {
+                        appliedName = named.DeviceName;
+                        nameNote = named.BluetoothOk ? "" : named.Note;
+                        nameWarn = !named.BluetoothOk;
+                        if (DeviceName.TryParseNumber(friendlyName, out var cat, out var num))
+                        {
+                            var store = DeviceNameStore.Load();
+                            store.Record(cat, num);
+                            store.Save();
+                        }
+                        Step(8, StepState.Done, named.DeviceName + (named.BluetoothOk ? "" : " (Bluetooth name unchanged)"));
+                    }
+                    else
+                    {
+                        nameNote = string.IsNullOrWhiteSpace(named.Note)
+                            ? "This TV did not accept the new name (the build may not allow renaming over ADB)."
+                            : named.Note;
+                        nameWarn = true;
+                        Step(8, StepState.Failed, "name not accepted");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                nameNote = "The TV name could not be set: " + ex.Message;
+                nameWarn = true;
+                Step(8, StepState.Failed, "could not set");
+                Log("Set the TV name: " + ex.Message);
+            }
+        }
+
         if (failed == 0 && isDefault)
         {
             return new KioskRunResult
             {
                 Ok = true,
-                Warn = !a11yOk,
+                Warn = !a11yOk || nameWarn,
                 ShowDone = true,
                 Message = "✔ Done! The TV now opens " + targetLabel + " on start-up and when Home is pressed."
+                    + (appliedName.Length > 0 ? " It is named " + appliedName + "." : "")
+                    + (nameNote.Length > 0 ? " " + nameNote : ""),
+                DeviceName = appliedName,
+                DeviceNameNote = nameNote
             };
         }
         return new KioskRunResult
@@ -111,6 +170,9 @@ public sealed partial class MainForm
             Warn = true,
             ShowDone = false,
             Message = "⚠ Mostly done — see the steps above and the log. The TV may ask which home app to use: choose “Easy Display Kiosk Manager” → Always."
+                + (nameNote.Length > 0 ? " " + nameNote : ""),
+            DeviceName = appliedName,
+            DeviceNameNote = nameNote
         };
     }
 

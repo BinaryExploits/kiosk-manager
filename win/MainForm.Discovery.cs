@@ -19,6 +19,7 @@ public sealed partial class MainForm
         public CheckBox Pick;
         public Label BatchStatus;
         public string LastBatchError;
+        public string AssignedName;
     }
 
     private readonly List<TvHit> _tvHits = new();
@@ -149,6 +150,7 @@ public sealed partial class MainForm
         hit.IdentifyBtn = idBtn;
         hit.Pick = pick;
         hit.BatchStatus = status;
+        pick.CheckedChanged += (_, _) => RefreshBatchNamePreview();
         _actionControls.Add(idBtn);
     }
 

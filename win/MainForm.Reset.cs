@@ -2,7 +2,6 @@ namespace EasyDKiosk;
 
 public sealed partial class MainForm
 {
-    private const int ResetPage = 5;
     private int _resetReturnPage;
 
     private void ShowResetOptions()
@@ -71,7 +70,7 @@ public sealed partial class MainForm
                 MessageBox.Show(this, "Connect to the TV first (debugging must be on), then come back here or use Restore original on the last step.", Text);
                 return;
             }
-            ShowPage(3);
+            ShowPage(KioskPage);
             await RestoreAsync();
         };
         _actionControls.Add(restore);

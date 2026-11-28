@@ -236,4 +236,104 @@ public sealed class KioskOps
         _log(ok ? "Kiosk menu shortcut removed." : "Could not remove the kiosk menu shortcut from accessibility settings.");
         return ok;
     }
+
+    public async Task<(string DeviceName, string BluetoothName)> GetFriendlyNameAsync(string s)
+    {
+        var dev = CleanSetting((await _adb.ShellAsync(s, "settings get global device_name", true, 8000)).Out);
+        var bt = CleanSetting((await _adb.ShellAsync(s, "settings get secure bluetooth_name", true, 8000)).Out);
+        return (dev, bt);
+    }
+
+    static string CleanSetting(string raw)
+    {
+        var t = (raw ?? "").Trim();
+        if (t.Length == 0 || t == "null") return "";
+        return t;
+    }
+
+    static bool NamesMatch(string actual, string wanted)
+        => string.Equals((actual ?? "").Trim(), wanted, StringComparison.Ordinal);
+
+    static bool LooksUnavailable(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = text.ToLowerInvariant();
+        return t.Contains("can't find service") || t.Contains("cannot find service")
+            || t.Contains("unknown command") || t.Contains("not found")
+            || t.Contains("no shell command") || t.Contains("does not exist")
+            || t.Contains("unavailable");
+    }
+
+    /// <summary>Sets settings global device_name and, where possible, the Bluetooth name. Soft-fails: never throws for a rejected name.</summary>
+    public async Task<DeviceNameApplyResult> SetFriendlyNameAsync(string s, string name)
+    {
+        var result = new DeviceNameApplyResult { Requested = name ?? "" };
+        if (!DeviceName.IsValidFullName(name))
+        {
+            result.Note = "That name is not valid.";
+            return result;
+        }
+
+        try
+        {
+            var before = await GetFriendlyNameAsync(s);
+            _log("Current TV name: " + (before.DeviceName.Length > 0 ? before.DeviceName : "(none)")
+                + "  ·  Bluetooth: " + (before.BluetoothName.Length > 0 ? before.BluetoothName : "(none)"));
+
+            await _adb.ShellAsync(s, "settings put global device_name " + name, false, 8000);
+            await _adb.ShellAsync(s, "settings put secure bluetooth_name " + name, false, 8000);
+
+            // On newer builds, also try the bluetooth manager shell if it is present.
+            try
+            {
+                var help = await _adb.ShellAsync(s, "cmd bluetooth_manager", true, 8000);
+                var text = help.All ?? "";
+                if (!LooksUnavailable(text))
+                {
+                    string[] cmds;
+                    if (Regex.IsMatch(text, @"\bset-name\b", RegexOptions.IgnoreCase))
+                        cmds = new[] { "cmd bluetooth_manager set-name " + name };
+                    else if (Regex.IsMatch(text, @"\bsetName\b"))
+                        cmds = new[] { "cmd bluetooth_manager setName " + name };
+                    else if (Regex.IsMatch(text, @"\brename\b", RegexOptions.IgnoreCase))
+                        cmds = new[] { "cmd bluetooth_manager rename " + name };
+                    else
+                        cmds = new[] { "cmd bluetooth_manager set-name " + name, "cmd bluetooth set-name " + name };
+                    foreach (var cmd in cmds)
+                    {
+                        var r = await _adb.ShellAsync(s, cmd, true, 8000);
+                        if (LooksUnavailable(r.All)) continue;
+                        if (r.Ok) break;
+                    }
+                }
+            }
+            catch (Exception ex) { _log("bluetooth_manager: " + ex.Message); }
+
+            var after = await GetFriendlyNameAsync(s);
+            result.DeviceName = after.DeviceName;
+            result.BluetoothName = after.BluetoothName;
+            result.DeviceNameOk = NamesMatch(after.DeviceName, name);
+            result.BluetoothOk = NamesMatch(after.BluetoothName, name);
+            if (!result.DeviceNameOk)
+            {
+                result.Note = "This TV did not accept the new name (the build may not allow renaming over ADB). The kiosk was not affected.";
+                _log("Name not accepted. Read back device_name=" + (after.DeviceName.Length > 0 ? after.DeviceName : "(empty)")
+                    + " bluetooth_name=" + (after.BluetoothName.Length > 0 ? after.BluetoothName : "(empty)"));
+            }
+            else if (!result.BluetoothOk)
+            {
+                result.Note = "The TV name was set, but the Bluetooth name could not be changed.";
+                _log("device_name is " + after.DeviceName + ", but bluetooth_name is "
+                    + (after.BluetoothName.Length > 0 ? after.BluetoothName : "(empty)") + ".");
+            }
+            else
+                _log("TV name set to " + after.DeviceName + ".");
+        }
+        catch (Exception ex)
+        {
+            result.Note = "The TV name could not be set: " + ex.Message;
+            _log("SetFriendlyName: " + ex.Message);
+        }
+        return result;
+    }
 }
