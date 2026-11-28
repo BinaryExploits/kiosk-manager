@@ -102,7 +102,7 @@ public sealed partial class MainForm
         bool nameWarn = false;
         Step(8, StepState.Running);
         if (string.IsNullOrWhiteSpace(friendlyName))
-            Step(8, StepState.Skipped, "not requested");
+            Step(8, StepState.Skipped, "kept current name");
         else if (!DeviceName.IsValidFullName(friendlyName))
             Step(8, StepState.Skipped, "name not valid");
         else

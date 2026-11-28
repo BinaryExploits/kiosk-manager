@@ -47,9 +47,14 @@ If the scan finds nothing, shop Wi-Fi often blocks device discovery — type the
 
 ### 3. Name the TV
 
-After this PC is connected, the wizard suggests a name in the form **EasyDisplay-Category-01**, for example `EasyDisplay-Entrance-01`. Pick a category from the list (Entrance, Counter, Window, Menu, Promo) or type your own — only letters, numbers and hyphens, no spaces, up to about 20 characters. The number is two digits and goes up automatically for each TV in the same category, including the next time you run the wizard on this PC. You can change the number before it is applied. A preview of the full name is shown on the page.
+Naming is optional. The default is **Don't rename this TV**, which leaves the name already on the TV unchanged.
 
-Click **Set this name**, or **Next**, to write the name on the TV over ADB (`device_name`, and the Bluetooth name where the TV allows it). If a particular TV rejects the name, the wizard continues and notes this on the **All done!** screen. The kiosk itself is not affected.
+If you do want to name the TV, choose one of the other options. A preview of the full name is shown, and you can edit the two-digit number before it is applied. The number goes up automatically for each TV that shares the same base name, including the next time you run the wizard on this PC.
+
+- **Easy Display format** uses `EasyDisplay-01`, or `EasyDisplay-Entrance-01` if you add a category. Pick a category from the list (Entrance, Counter, Window, Menu, Promo), type your own, or leave it blank. Categories are letters, numbers and hyphens only, no spaces, up to about 20 characters.
+- **Custom name** lets you type your own base name (same sanitising rules, up to about 32 characters). The wizard appends `-01`, `-02`, and so on, for example `Shop-TV-01`.
+
+Click **Set this name**, or **Next**, to write a chosen name on the TV over ADB (`device_name`, and the Bluetooth name where the TV allows it). If you chose **Don't rename this TV**, **Next** continues without changing the name. If a particular TV rejects a new name, the wizard continues and notes this on the **All done!** screen. The kiosk itself is not affected. That screen also shows the name that was set, or that the current name was kept.
 
 ### 4. Easy Display Player
 
@@ -67,7 +72,7 @@ For a complex shop password or a travel-router setup, see [Wi-Fi setup tips](#wi
 
 ### Set up several TVs at once
 
-On the Connect step, after **Find my TV**, tick the TVs you want and click **Set up selected TVs**. Kiosk Manager makes each selected TV an Easy Display Player kiosk, one after another, and names them **EasyDisplay-Category-01**, **02**, and so on (you choose the category and the first number; the same rules as **Name the TV**). If a TV shows **Allow USB debugging?**, tick **Always allow from this computer** and press OK — that row will say **Waiting for Allow** until you do. Each row shows **Waiting**, **Installing**, **Done**, or **Failed** with a reason. A failure does not stop the others. **Retry failed** runs the same steps again only on the TVs that failed, and keeps the name already assigned to that TV.
+On the Connect step, after **Find my TV**, tick the TVs you want and click **Set up selected TVs**. Kiosk Manager makes each selected TV an Easy Display Player kiosk, one after another. Naming follows the same choice as **Name the TV**: by default the selected TVs keep their current names; or you can apply the Easy Display format or a custom name (`EasyDisplay-01`, `EasyDisplay-Entrance-01`, or `Shop-TV-01`, and so on). A TV that is not renamed keeps the name it already has. If a TV shows **Allow USB debugging?**, tick **Always allow from this computer** and press OK — that row will say **Waiting for Allow** until you do. Each row shows **Waiting**, **Installing**, **Done**, or **Failed** with a reason. A failure does not stop the others. **Retry failed** runs the same steps again only on the TVs that failed, and keeps the name already assigned to that TV.
 
 You can also tick **Save shop Wi-Fi on all selected TVs** (same network name and password for all; you will be shown those details to check first) and **Turn off debugging on all selected TVs**. Shop Wi-Fi is saved without removing the setup network. Debugging is never turned off unless you choose that option. The ordinary one-TV path (select a single row, then the wizard steps) is unchanged.
 

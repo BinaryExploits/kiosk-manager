@@ -41,7 +41,7 @@ public sealed partial class MainForm
             Margin = new Padding(0, 4, 0, 4)
         });
         _batchPanel.Controls.Add(Ui.Text(
-            "Tick the TVs you want, then click Set up selected TVs. Each one is made a kiosk for Easy Display Player, one after another, and named EasyDisplay-Category-01, 02, and so on. If a TV asks you to allow USB debugging, tick Always allow and press OK — that row will say Waiting for Allow. A failure does not stop the others. The ordinary one-TV path is unchanged: click a row to connect just that TV.",
+            "Tick the TVs you want, then click Set up selected TVs. Each one is made a kiosk for Easy Display Player, one after another. Naming is optional: by default each TV keeps its current name, or you can give them Easy Display or custom names (EasyDisplay-01, EasyDisplay-Entrance-01, or Shop-TV-01, and so on). If a TV asks you to allow USB debugging, tick Always allow and press OK — that row will say Waiting for Allow. A failure does not stop the others. The ordinary one-TV path is unchanged: click a row to connect just that TV.",
             640, Ui.Muted));
 
         _batchWifi.CheckedChanged += (_, _) => _batchWifiFields.Visible = _batchWifi.Checked;
@@ -60,7 +60,7 @@ public sealed partial class MainForm
         _batchWifiFields.Controls.Add(Ui.Row(new Label { Text = "Password", AutoSize = true }, _batchPassword, _batchShowPass));
 
         InitBatchNameControls();
-        _batchPanel.Controls.Add(_batchName);
+        if (_batchModeHost != null) _batchPanel.Controls.Add(_batchModeHost);
         _batchPanel.Controls.Add(_batchNameFields);
         _batchPanel.Controls.Add(_batchWifi);
         _batchPanel.Controls.Add(_batchWifiFields);
@@ -123,16 +123,17 @@ public sealed partial class MainForm
             }
         }
 
-        bool doName = _batchName.Checked;
-        string nameCategory = "";
+        var nameMode = SelectedBatchNameMode();
+        bool doName = nameMode != DeviceNameMode.Keep;
+        string nameInput = BatchNameModeInput(nameMode);
+        string nameBase = DeviceName.BaseKey(nameMode, nameInput);
         int nameStart = 1;
         if (doName)
         {
-            nameCategory = DeviceName.SanitizeCategory(_batchCategory.Text);
-            if (nameCategory.Length == 0)
+            if (nameMode == DeviceNameMode.Custom && nameBase.Length == 0)
             {
                 _batchSummary.ForeColor = Ui.Warn;
-                _batchSummary.Text = "Choose or type a category for the TV names, or untick Name each TV.";
+                _batchSummary.Text = "Type a custom name (letters, numbers and hyphens), or choose Don't rename the selected TVs.";
                 return;
             }
             nameStart = (int)_batchNumber.Value;
@@ -148,10 +149,12 @@ public sealed partial class MainForm
             {
                 int n = nameStart + i;
                 if (n > DeviceName.MaxNumber) n = DeviceName.MaxNumber;
-                preview.Add(DeviceName.Format(nameCategory, n));
+                preview.Add(DeviceName.FormatName(nameMode, nameInput, n));
             }
             confirm += "\r\n\r\nEach TV will be named:\r\n  " + string.Join("\r\n  ", preview);
         }
+        else
+            confirm += "\r\n\r\nEach TV will keep its current name.";
         if (doWifi)
         {
             confirm += "\r\n\r\nCheck these shop Wi-Fi details (they will be saved on each TV; the setup network stays saved):\r\n"
@@ -170,14 +173,14 @@ public sealed partial class MainForm
             foreach (var hit in selected)
             {
                 if (!string.IsNullOrWhiteSpace(hit.AssignedName)
-                    && DeviceName.TryParseNumber(hit.AssignedName, out var existingCat, out var existingNum)
-                    && string.Equals(existingCat, nameCategory, StringComparison.OrdinalIgnoreCase))
+                    && DeviceName.TryParseNumber(hit.AssignedName, out var existingBase, out var existingNum)
+                    && string.Equals(existingBase, nameBase, StringComparison.OrdinalIgnoreCase))
                 {
                     if (existingNum >= n) n = existingNum + 1;
                     continue;
                 }
                 int num = n > DeviceName.MaxNumber ? DeviceName.MaxNumber : n;
-                hit.AssignedName = DeviceName.Format(nameCategory, num);
+                hit.AssignedName = DeviceName.FormatName(nameMode, nameInput, num);
                 if (n < DeviceName.MaxNumber) n++;
             }
             int maxAssigned = nameStart;
@@ -187,10 +190,14 @@ public sealed partial class MainForm
                     maxAssigned = Math.Max(maxAssigned, num);
             }
             var store = DeviceNameStore.Load();
-            store.Record(nameCategory, Math.Min(maxAssigned, DeviceName.MaxNumber));
+            store.Record(nameBase, Math.Min(maxAssigned, DeviceName.MaxNumber));
             store.Save();
-            _batchNumber.Value = store.PeekNext(nameCategory);
+            _batchNumber.Value = store.PeekNext(nameBase);
             RefreshBatchNamePreview();
+        }
+        else
+        {
+            foreach (var hit in selected) hit.AssignedName = null;
         }
 
         SetBusy(true, "Setting up " + selected.Count + " TV(s)...");

@@ -143,14 +143,12 @@ public sealed partial class MainForm : Form
             l.Click += async (_, _) =>
             {
                 if (_busy || _page == DonePage) return;
-                if (_page == NamePage && idx != NamePage)
+                if (_page == NamePage && idx != NamePage && idx > NamePage)
                 {
-                    if (idx > NamePage && DeviceName.HasValidCategory(_nameCategory.Text))
+                    if (SelectedNameMode() != DeviceNameMode.Keep && !string.IsNullOrEmpty(CurrentPreviewName()))
                         await ApplyDeviceNameFromPageAsync(advance: false);
-                    else if (idx > NamePage && !DeviceName.HasValidCategory(_nameCategory.Text))
-                    {
-                        // Skipping the name is allowed; Make kiosk can still name the TV later if a category is set.
-                    }
+                    else if (SelectedNameMode() == DeviceNameMode.Keep)
+                        await ApplyDeviceNameFromPageAsync(advance: false);
                 }
                 if (CanEnter(idx)) ShowPage(idx);
             };
@@ -892,8 +890,10 @@ public sealed partial class MainForm : Form
         try
         {
             Log("=== Make Easy Display Kiosk ===");
+            var plannedName = CurrentPreviewName();
+            if (string.IsNullOrEmpty(plannedName)) _nameSkipped = true;
             var result = await RunMakeKioskCoreAsync(_serial, _deviceId, _target, _targetLabel, toDisable,
-                CurrentPreviewName(),
+                plannedName,
                 (i, st, note) => SetStep(i, st, note), _pageCts.Token);
             if (result.Ok)
             {
@@ -997,6 +997,13 @@ public sealed partial class MainForm : Form
             _doneNameNote.Text = string.IsNullOrWhiteSpace(_deviceNameNote)
                 ? "This TV is named " + _appliedDeviceName + "."
                 : "This TV is named " + _appliedDeviceName + ". " + _deviceNameNote;
+        }
+        else if (!restored && (_nameSkipped || SelectedNameMode() == DeviceNameMode.Keep))
+        {
+            _doneNameNote.ForeColor = Ui.Muted;
+            _doneNameNote.Text = string.IsNullOrWhiteSpace(_deviceName)
+                ? "This TV kept its current name."
+                : "This TV kept its current name: " + _deviceName + ".";
         }
         else if (!restored && !string.IsNullOrWhiteSpace(_deviceNameNote))
         {
