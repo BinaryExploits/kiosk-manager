@@ -58,7 +58,7 @@ public sealed partial class MainForm
 
         // 2) Restore with the tool
         p.Controls.Add(Section("2. Restore the normal launcher with Kiosk Manager"));
-        p.Controls.Add(Ui.Text("If this PC can still reach the TV, this is the safest option: it turns the original home screen back on, removes the kiosk menu shortcut, uninstalls the kiosk app, and leaves your other apps in place.", 640));
+        p.Controls.Add(Ui.Text("If this PC can still reach the TV, this is the safest option: it turns the original home screen back on, removes the kiosk menu shortcut, uninstalls the kiosk app, turns HDMI auto-off back on, and leaves your other apps in place.", 640));
         p.Controls.Add(Ui.Text("Connect to the TV (USB debugging or Wireless debugging must be on — if you used Turn off debugging, turn USB debugging back on in Developer options first). Then open the last wizard step and click Restore original.", 640));
         var restore = Ui.Secondary("↺  Restore original");
         restore.ForeColor = Ui.Bad;

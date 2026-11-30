@@ -8,6 +8,8 @@ internal sealed class KioskRunResult
     public string Message = "";
     public string DeviceName = "";
     public string DeviceNameNote = "";
+    public bool HdmiOk;
+    public string HdmiNote = "";
 }
 
 public sealed partial class MainForm
@@ -97,14 +99,31 @@ public sealed partial class MainForm
         await _adb.ShellAsync(serial, "input keyevent KEYCODE_HOME");
         Step(7, StepState.Done);
 
+        bool hdmiOk = false;
+        string hdmiNote = "";
+        Step(8, StepState.Running);
+        try
+        {
+            var hdmi = await _ops.SetHdmiAutoDeviceOffAsync(serial, enableAutoOff: false);
+            hdmiOk = hdmi.Ok;
+            hdmiNote = hdmi.Note ?? "";
+            Step(8, hdmi.Ok ? StepState.Done : StepState.Failed, hdmi.Ok ? null : "may still sleep with the TV");
+        }
+        catch (Exception ex)
+        {
+            hdmiNote = "Could not set the HDMI sleep setting: " + ex.Message;
+            Step(8, StepState.Failed, "could not set");
+            Log("HDMI auto-off: " + ex.Message);
+        }
+
         string appliedName = "";
         string nameNote = "";
         bool nameWarn = false;
-        Step(8, StepState.Running);
+        Step(9, StepState.Running);
         if (string.IsNullOrWhiteSpace(friendlyName))
-            Step(8, StepState.Skipped, "kept current name");
+            Step(9, StepState.Skipped, "kept current name");
         else if (!DeviceName.IsValidFullName(friendlyName))
-            Step(8, StepState.Skipped, "name not valid");
+            Step(9, StepState.Skipped, "name not valid");
         else
         {
             try
@@ -113,7 +132,7 @@ public sealed partial class MainForm
                 if (string.Equals(before.DeviceName, friendlyName, StringComparison.Ordinal))
                 {
                     appliedName = friendlyName;
-                    Step(8, StepState.Done, friendlyName);
+                    Step(9, StepState.Done, friendlyName);
                 }
                 else
                 {
@@ -129,7 +148,7 @@ public sealed partial class MainForm
                             store.Record(cat, num);
                             store.Save();
                         }
-                        Step(8, StepState.Done, named.DeviceName + (named.BluetoothOk ? "" : " (Bluetooth name unchanged)"));
+                        Step(9, StepState.Done, named.DeviceName + (named.BluetoothOk ? "" : " (Bluetooth name unchanged)"));
                     }
                     else
                     {
@@ -137,7 +156,7 @@ public sealed partial class MainForm
                             ? "This TV did not accept the new name (the build may not allow renaming over ADB)."
                             : named.Note;
                         nameWarn = true;
-                        Step(8, StepState.Failed, "name not accepted");
+                        Step(9, StepState.Failed, "name not accepted");
                     }
                 }
             }
@@ -145,7 +164,7 @@ public sealed partial class MainForm
             {
                 nameNote = "The TV name could not be set: " + ex.Message;
                 nameWarn = true;
-                Step(8, StepState.Failed, "could not set");
+                Step(9, StepState.Failed, "could not set");
                 Log("Set the TV name: " + ex.Message);
             }
         }
@@ -155,13 +174,17 @@ public sealed partial class MainForm
             return new KioskRunResult
             {
                 Ok = true,
-                Warn = !a11yOk || nameWarn,
+                Warn = !a11yOk || nameWarn || !hdmiOk,
                 ShowDone = true,
                 Message = "✔ Done! The TV now opens " + targetLabel + " on start-up and when Home is pressed."
                     + (appliedName.Length > 0 ? " It is named " + appliedName + "." : "")
-                    + (nameNote.Length > 0 ? " " + nameNote : ""),
+                    + (nameNote.Length > 0 ? " " + nameNote : "")
+                    + (hdmiOk ? " The stick is set to stay on when the TV is turned off."
+                              : (hdmiNote.Length > 0 ? " " + hdmiNote : "")),
                 DeviceName = appliedName,
-                DeviceNameNote = nameNote
+                DeviceNameNote = nameNote,
+                HdmiOk = hdmiOk,
+                HdmiNote = hdmiNote
             };
         }
         return new KioskRunResult
@@ -170,9 +193,12 @@ public sealed partial class MainForm
             Warn = true,
             ShowDone = false,
             Message = "⚠ Mostly done — see the steps above and the log. The TV may ask which home app to use: choose “Easy Display Kiosk Manager” → Always."
-                + (nameNote.Length > 0 ? " " + nameNote : ""),
+                + (nameNote.Length > 0 ? " " + nameNote : "")
+                + (!hdmiOk && hdmiNote.Length > 0 ? " " + hdmiNote : ""),
             DeviceName = appliedName,
-            DeviceNameNote = nameNote
+            DeviceNameNote = nameNote,
+            HdmiOk = hdmiOk,
+            HdmiNote = hdmiNote
         };
     }
 

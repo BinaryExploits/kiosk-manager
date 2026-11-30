@@ -336,4 +336,45 @@ public sealed class KioskOps
         }
         return result;
     }
+
+    /// <summary>
+    /// When <paramref name="enableAutoOff"/> is false (kiosk setup), turning the TV off over HDMI-CEC
+    /// should not put the stick to sleep. When true (restore), the default auto-off behaviour is put back.
+    /// Soft-fails: never throws if the build rejects the setting.
+    /// </summary>
+    public async Task<KioskPowerResult> SetHdmiAutoDeviceOffAsync(string s, bool enableAutoOff)
+    {
+        var want = enableAutoOff ? KioskPower.RestoreValue : KioskPower.ApplyValue;
+        var result = new KioskPowerResult();
+        try
+        {
+            var before = KioskPower.Normalize((await _adb.ShellAsync(s, KioskPower.GetCommand(), true, 8000)).Out);
+            _log("hdmi_control_auto_device_off_enabled was " + (before.Length > 0 ? before : "(unset)") + ".");
+            await _adb.ShellAsync(s, KioskPower.PutCommand(want), false, 8000);
+            var after = KioskPower.Normalize((await _adb.ShellAsync(s, KioskPower.GetCommand(), true, 8000)).Out);
+            result.Value = after;
+            result.Ok = after == want;
+            if (result.Ok)
+            {
+                result.Note = enableAutoOff
+                    ? "HDMI auto-off is back on, so the stick may sleep when the TV is turned off."
+                    : "The stick is set to stay on when the TV is turned off.";
+                _log(result.Note);
+            }
+            else
+            {
+                result.Note = enableAutoOff
+                    ? "Could not restore HDMI auto-off (the stick may stay on when the TV is turned off)."
+                    : "This TV did not accept the HDMI setting, so turning the TV off may still put the stick to sleep.";
+                _log(result.Note + " Read back: " + (after.Length > 0 ? after : "(empty)"));
+            }
+        }
+        catch (Exception ex)
+        {
+            result.Ok = false;
+            result.Note = (enableAutoOff ? "Could not restore HDMI auto-off: " : "Could not set the HDMI sleep setting: ") + ex.Message;
+            _log(result.Note);
+        }
+        return result;
+    }
 }

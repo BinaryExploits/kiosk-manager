@@ -87,12 +87,15 @@ public sealed partial class MainForm : Form
     // page 4: kiosk
     private readonly Label _targetInfo = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 11f), Margin = new Padding(0, 4, 0, 8) };
     private readonly CheckedListBox _homes = new() { Width = 640, Height = 90, CheckOnClick = true, IntegralHeight = false };
-    private readonly ListView _steps = new() { View = View.Details, Width = 640, Height = 190, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable };
+    private readonly ListView _steps = new() { View = View.Details, Width = 640, Height = 214, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable };
     private readonly Label _kioskResult = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI Semibold", 11f), Margin = new Padding(0, 6, 0, 0) };
     // done screen
     private readonly Label _doneTitle = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 28f), ForeColor = Ui.Good, Margin = new Padding(0, 8, 0, 4), Text = "All done!" };
     private readonly Label _doneSubtitle = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI Semibold", 14f), ForeColor = Color.FromArgb(33, 33, 33), Margin = new Padding(0, 4, 0, 12), Text = "This TV now opens Easy Display Player only" };
-    private readonly Label _doneDevice = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI", 11f), ForeColor = Color.FromArgb(33, 33, 33), Margin = new Padding(0, 4, 0, 16) };
+    private readonly Label _doneDevice = new() { AutoSize = true, MaximumSize = new Size(640, 0), Font = new Font("Segoe UI", 11f), ForeColor = Color.FromArgb(33, 33, 33), Margin = new Padding(0, 4, 0, 8) };
+    private readonly Label _donePowerNote = Ui.Text("", 640, Ui.Muted);
+    private bool _hdmiOk;
+    private string _hdmiNote;
 
     private static readonly string[] NavTitles = { "1  Prepare the TV", "2  Connect", "3  Name the TV", "4  Easy Display Player", "5  Make Easy Display Kiosk" };
 
@@ -387,6 +390,7 @@ public sealed partial class MainForm : Form
         p.Controls.Add(_doneSubtitle);
         p.Controls.Add(_doneDevice);
         p.Controls.Add(_doneNameNote);
+        p.Controls.Add(_donePowerNote);
         _doneMenuNote.Text = "Hidden Kiosk menu: hold OK for 3 seconds, or press Up Up Down Down Left Right Left Right (also works while Easy Display Player is open), or press Home twice quickly. From there you can restart Easy Display Player, open App settings / Clear data, open TV Settings, or see all apps.";
         p.Controls.Add(_doneMenuNote);
         p.Controls.Add(_doneDebugNote);
@@ -878,12 +882,14 @@ public sealed partial class MainForm : Form
         if (MessageBox.Show(this,
                 $"Make this TV a kiosk for {_targetLabel}?\n\nThe TV will open {_targetLabel} at start-up and whenever Home is pressed. " +
                 (toDisable.Count > 0 ? "These home screens will be turned off:\n  " + string.Join("\n  ", toDisable) : "No home screens will be turned off.") +
+                "\n\nThe stick will be set to stay on when the TV is turned off (so HDMI-CEC does not put it to sleep)." +
                 "\n\nYou can undo this any time with “Restore original”.",
                 Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
         ResetSteps($"Check {_targetLabel} is installed", "Install the kiosk launcher", $"Set {_targetLabel} as the kiosk app",
             "Turn on the kiosk menu shortcut",
             "Check the kiosk works as a home screen", "Turn off the other home screens", "Make the kiosk the default home", "Go to the home screen",
+            "Keep the stick awake when the TV is off",
             "Set the TV name");
         _kioskResult.Text = "";
         SetBusy(true);
@@ -909,6 +915,8 @@ public sealed partial class MainForm : Form
                 }
                 if (!string.IsNullOrWhiteSpace(result.DeviceNameNote))
                     _deviceNameNote = result.DeviceNameNote;
+                _hdmiOk = result.HdmiOk;
+                _hdmiNote = result.HdmiNote;
                 if (result.ShowDone)
                 {
                     SetBusy(false);
@@ -926,8 +934,9 @@ public sealed partial class MainForm : Form
     private async Task RestoreAsync()
     {
         if (_serial == null) return;
-        if (MessageBox.Show(this, "Restore the TV's original home screen and remove the kiosk launcher?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-        ResetSteps("Turn the original home screens back on", "Turn off the kiosk menu shortcut", "Remove the kiosk launcher", "Go to the home screen");
+        if (MessageBox.Show(this, "Restore the TV's original home screen and remove the kiosk launcher?\n\nHDMI auto-off will also be turned back on, so the stick may sleep when the TV is turned off.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        ResetSteps("Turn the original home screens back on", "Turn off the kiosk menu shortcut", "Remove the kiosk launcher",
+            "Restore HDMI auto-off", "Go to the home screen");
         _kioskResult.Text = "";
         SetBusy(true);
         var s = _serial;
@@ -963,10 +972,18 @@ public sealed partial class MainForm : Form
             if (stock.Pkg != null) await _adb.ShellAsync(s, $"cmd package set-home-activity --user 0 {stock.Component}");
 
             SetStep(3, StepState.Running);
+            var hdmi = await _ops.SetHdmiAutoDeviceOffAsync(s, enableAutoOff: true);
+            _hdmiOk = hdmi.Ok;
+            _hdmiNote = hdmi.Note;
+            SetStep(3, hdmi.Ok ? StepState.Done : StepState.Failed, hdmi.Ok ? null : "could not restore");
+
+            SetStep(4, StepState.Running);
             await _adb.ShellAsync(s, "input keyevent KEYCODE_HOME");
-            SetStep(3, StepState.Done);
-            _kioskResult.ForeColor = Ui.Good;
-            _kioskResult.Text = "✔ Restored. The TV is back to its original home screen.";
+            SetStep(4, StepState.Done);
+            _kioskResult.ForeColor = hdmi.Ok ? Ui.Good : Ui.Warn;
+            _kioskResult.Text = hdmi.Ok
+                ? "✔ Restored. The TV is back to its original home screen."
+                : "✔ Restored. The TV is back to its original home screen. " + hdmi.Note;
             Status("Restored.");
             Log("=== Restored ===");
             SetBusy(false);
@@ -1014,6 +1031,18 @@ public sealed partial class MainForm : Form
         {
             _doneNameNote.ForeColor = Ui.Muted;
             _doneNameNote.Text = "";
+        }
+        if (restored)
+        {
+            _donePowerNote.ForeColor = _hdmiOk ? Ui.Muted : Ui.Warn;
+            _donePowerNote.Text = string.IsNullOrWhiteSpace(_hdmiNote)
+                ? (_hdmiOk ? "HDMI auto-off was turned back on, so the stick may sleep when the TV is turned off." : "")
+                : _hdmiNote;
+        }
+        else
+        {
+            _donePowerNote.ForeColor = _hdmiOk ? Ui.Muted : Ui.Warn;
+            _donePowerNote.Text = string.IsNullOrWhiteSpace(_hdmiNote) ? "" : _hdmiNote;
         }
         _turnOffDebug.Enabled = _serial != null;
         _doneDebugNote.ForeColor = Ui.Muted;

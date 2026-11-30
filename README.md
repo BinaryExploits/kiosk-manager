@@ -62,7 +62,7 @@ The tool checks whether Easy Display Player is installed. If it is missing, the 
 
 ### 5. Make Easy Display Kiosk
 
-Click **Make Easy Display Kiosk**. The TV will then open Easy Display Player at start-up and whenever Home is pressed. If the TV asks which home app to use, choose **Easy Display Kiosk Manager** and **Always**. When it finishes, an **All done!** screen shows the TV’s name, IP and Android version, and reminds you how to open the Kiosk menu.
+Click **Make Easy Display Kiosk**. The TV will then open Easy Display Player at start-up and whenever Home is pressed. The tool also turns off HDMI-CEC auto device off (`hdmi_control_auto_device_off_enabled`), so turning the TV off does not put the Android TV stick to sleep. If the TV asks which home app to use, choose **Easy Display Kiosk Manager** and **Always**. When it finishes, an **All done!** screen shows the TV’s name, IP and Android version, reminds you how to open the Kiosk menu, and notes whether the stick was set to stay on when the TV is off.
 
 **Set up another TV** disconnects this device and returns to Prepare, so you can do the next TV in the same visit. **Turn off debugging** (on the All done screen) turns USB debugging off on that TV (`adb_enabled`, and Wireless debugging on Google TV) and disconnects this PC. Debugging is never turned off automatically. **Close** exits.
 
@@ -104,7 +104,7 @@ A factory reset also removes the kiosk.
 
 ## Restore original
 
-To put the original home screen back, run Kiosk Manager again, connect to the same TV, and click **Restore original** on the last step. That re-enables the stock launcher, turns off the kiosk menu shortcut, uninstalls the kiosk app, and leaves your other apps in place.
+To put the original home screen back, run Kiosk Manager again, connect to the same TV, and click **Restore original** on the last step. That re-enables the stock launcher, turns off the kiosk menu shortcut, uninstalls the kiosk app, turns HDMI auto-off back on (`hdmi_control_auto_device_off_enabled` set to 1, so the stick may sleep when the TV is turned off), and leaves your other apps in place.
 
 If you used **Turn off debugging**, first turn **USB debugging** back on in Developer options (and **Wireless debugging** on Google TV). Then connect with Kiosk Manager and click Restore original.
 

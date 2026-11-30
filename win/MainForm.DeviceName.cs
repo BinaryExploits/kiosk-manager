@@ -540,9 +540,12 @@ public sealed partial class MainForm
         _appliedNameSerial = null;
         _deviceNameNote = null;
         _nameSkipped = false;
+        _hdmiOk = false;
+        _hdmiNote = null;
         _nameCurrent.Text = "";
         _nameResult.Text = "";
         _doneNameNote.Text = "";
+        _donePowerNote.Text = "";
         _nameKeep.Checked = true;
         _batchKeep.Checked = true;
         PrefillNameFieldsFromStore();

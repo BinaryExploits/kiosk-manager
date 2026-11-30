@@ -140,7 +140,7 @@ public sealed partial class MainForm
         }
 
         var confirm = "Set up " + selected.Count + " selected TV" + (selected.Count == 1 ? "" : "s") + " as Easy Display Player kiosks?\r\n\r\n"
-            + "Each TV will open Easy Display Player at start-up and when Home is pressed. A failure does not stop the others. You can retry failed TVs.\r\n\r\n"
+            + "Each TV will open Easy Display Player at start-up and when Home is pressed. Each stick will be set to stay on when the TV is turned off. A failure does not stop the others. You can retry failed TVs.\r\n\r\n"
             + "If a TV shows Allow USB debugging?, tick Always allow from this computer and press OK.";
         if (doName)
         {
